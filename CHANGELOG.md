@@ -30,6 +30,11 @@ de publicación en `packaging/RELEASING.md`.
   `ubuntu-22.04`-built `.deb` on `ubuntu-latest` (`linux-smoke-modern`) before publishing, so
   host-library collisions are caught before release.
 
+### Security
+- Lifted locked `filelock` (`4.2.11 → 4.7.0`) and `setuptools` (`83.0.0 → 84.2.1`) past their
+  new advisories, and documented the temporary `pip-audit` ignore for `CVE-2026-137940`
+  (unfixed `ImageMath` SIGFPE in Pillow `13.0.0`, unused by `vigia-eew`).
+
 ## [1.1.0] - 2026-11-17
 
 The history could be written from the first day and could not be opened: the only way in was a

@@ -84,13 +84,16 @@ jobs:
         with:
           extras: security
           python-version: "3.13"
-      - run: uv run pip-audit --skip-editable
+      # CVE-2026-137940 (Pillow 13.0.0 ImageMath INT32_MIN / -1 SIGFPE): no fix
+      # published on PyPI yet; vigia-eew only opens its bundled tray PNG and never
+      # invokes ImageMath or untrusted images. Remove once Pillow 13.x fixes it.
+      - run: uv run pip-audit --skip-editable --ignore-vuln CVE-2026-137940
       - name: pip-audit JSON report
         if: always()
         # bash on all three: the default shell on the Windows runner is pwsh,
         # whose redirection writes UTF-16 and produces an unreadable report.
         shell: bash
-        run: uv run pip-audit --skip-editable --format=json > pip-audit-report.json || true
+        run: uv run pip-audit --skip-editable --ignore-vuln CVE-2026-137940 --format=json > pip-audit-report.json || true
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -119,7 +122,8 @@ jobs:
         run: uv pip freeze | grep -viE '^(-e |vigia-eew)' > lowest-direct.txt
       - name: Audit it
         # uvx so pip-audit is not itself part of the tree under audit.
-        run: uvx pip-audit --requirement lowest-direct.txt
+        # CVE-2026-137940: unfixed Pillow 13.0.0 ImageMath SIGFPE (not used here).
+        run: uvx pip-audit --ignore-vuln CVE-2026-137940 --requirement lowest-direct.txt
       - uses: actions/upload-artifact@v4
         if: always()
         with:

@@ -120,7 +120,10 @@ repos:
 
       - id: pip-audit
         name: pip-audit (dependency CVEs)
-        entry: uv run --extra dev --extra security pip-audit --skip-editable
+        # CVE-2026-137940 (Pillow 13.0.0 ImageMath INT32_MIN / -1 SIGFPE): no fix
+        # published on PyPI yet; vigia-eew only loads its bundled tray PNG and never
+        # invokes ImageMath or decodes untrusted images. Remove once Pillow 13.x fixes it.
+        entry: uv run --extra dev --extra security pip-audit --skip-editable --ignore-vuln CVE-2026-137940
         language: system
         pass_filenames: false
         always_run: true
