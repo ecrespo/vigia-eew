@@ -134,8 +134,8 @@ V11_OPEN: dict[str, tuple[str, ...]] = {}
 
 
 def test_the_package_declares_the_v1_1_0_cut() -> None:
-    assert _declared_version() == "1.1.0"
-    assert _released_sections()[:2] == ["1.1.0", "1.0.0"]
+    assert _declared_version() == "1.1.1"
+    assert _released_sections()[:3] == ["1.1.1", "1.1.0", "1.0.0"]
 
 
 def test_the_lock_file_agrees_with_the_package() -> None:
