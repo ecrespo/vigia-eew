@@ -90,12 +90,12 @@ def test_the_five_indexes_the_queries_need_exist(tmp_path: Path) -> None:
 
 def test_opening_an_existing_history_keeps_its_rows(tmp_path: Path) -> None:
     path = tmp_path / "history.sqlite3"
-    first = HistoryStore(path)
+    first = HistoryStore(path, now=lambda: _WHEN)
     first.open()
     first.record(_record())
     first.close()
 
-    second = HistoryStore(path)
+    second = HistoryStore(path, now=lambda: _WHEN)
     second.open()
     assert second.count() == 1
     second.close()
@@ -111,13 +111,15 @@ def _add_a_column(db: sqlite3.Connection) -> None:
 def test_a_history_of_an_older_schema_migrates_without_losing_rows(tmp_path: Path) -> None:
     """The rows are somebody's history. A migration that drops them is a bug."""
     path = tmp_path / "history.sqlite3"
-    old = HistoryStore(path)
+    old = HistoryStore(path, now=lambda: _WHEN)
     old.open()
     old.record(_record())
     old.record(_record(source="EMSC", source_event_id="emsc-1"))
     old.close()
 
-    migrated = HistoryStore(path, migrations=(*HistoryStore.MIGRATIONS, _add_a_column))
+    migrated = HistoryStore(
+        path, migrations=(*HistoryStore.MIGRATIONS, _add_a_column), now=lambda: _WHEN
+    )
     migrated.open()
 
     assert migrated.count() == 2
@@ -133,17 +135,17 @@ def test_a_failed_migration_leaves_the_file_as_it_was(tmp_path: Path) -> None:
         raise sqlite3.OperationalError("interrupted")
 
     path = tmp_path / "history.sqlite3"
-    first = HistoryStore(path)
+    first = HistoryStore(path, now=lambda: _WHEN)
     first.open()
     first.record(_record())
     first.close()
 
-    broken = HistoryStore(path, migrations=(*HistoryStore.MIGRATIONS, explodes))
+    broken = HistoryStore(path, migrations=(*HistoryStore.MIGRATIONS, explodes), now=lambda: _WHEN)
     with pytest.raises(sqlite3.OperationalError):
         broken.open()
     broken.close()
 
-    intact = HistoryStore(path)
+    intact = HistoryStore(path, now=lambda: _WHEN)
     intact.open()
     assert intact.schema_version == SCHEMA_VERSION
     assert intact.count() == 1

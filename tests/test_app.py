@@ -1022,3 +1022,54 @@ def test_a_timezone_nobody_knows_shows_utc_rather_than_no_alert(tmp_path):
 
     assert len(windows) == 1
     assert windows[0].data.local_time == "2026-06-28 12:00:00"
+
+
+# --- Premature UI exit (silent status=0 regression) --------------------------------
+
+
+def test_execute_returns_nonzero_when_ui_exits_without_starting_agent(tmp_path, capsys):
+    """If the Flet client aborts before connecting, execute() must fail loudly."""
+    app = Application(
+        Settings(),
+        state=StateStore(tmp_path / "state.json"),
+        manual_reference=True,
+        run_ui=lambda _main: None,
+    )
+
+    rc = app.execute()
+
+    assert rc == 1
+    assert "ui_exited_before_agent_started" in capsys.readouterr().err
+
+
+def test_execute_returns_zero_on_keyboard_interrupt(tmp_path):
+    def interrupt(_main):
+        raise KeyboardInterrupt
+
+    app = Application(
+        Settings(),
+        state=StateStore(tmp_path / "state.json"),
+        manual_reference=True,
+        run_ui=interrupt,
+    )
+
+    assert app.execute() == 0
+
+
+def test_standalone_modes_return_nonzero_when_ui_never_opens(tmp_path, caplog, capsys):
+    app = Application(
+        Settings(),
+        state=StateStore(tmp_path / "state.json"),
+        manual_reference=True,
+        run_ui=lambda _main: None,
+    )
+
+    with caplog.at_level("ERROR"):
+        assert app.open_settings() == 1
+        assert app.open_history() == 1
+        assert app.simulate() == 1
+
+    logged = caplog.text + capsys.readouterr().err
+    assert "ui_exited_before_window_opened mode=settings" in logged
+    assert "ui_exited_before_window_opened mode=history" in logged
+    assert "ui_exited_before_window_opened mode=simulate" in logged

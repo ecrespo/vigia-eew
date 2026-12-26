@@ -6,6 +6,35 @@ de publicación en `packaging/RELEASING.md`.
 
 ## [Sin publicar]
 
+## [1.1.1] - 2026-12-26
+
+### Fixed
+- **Packaged Linux binary failed to open Flet on newer Mesa/LLVM systems** — the PyInstaller
+  onefile bundle exported its older `_MEIPASS` `libstdc++.so.6` via `LD_LIBRARY_PATH` to the
+  external Flutter desktop client, causing `libEGL_mesa` / `libLLVM` (`libz3`) to fail with
+  `GLIBCXX_3.4.31 not found` and `No provider of eglGetPlatformDisplayEXT found`. `run_flet` now
+  sanitizes `LD_LIBRARY_PATH` / `DYLD_LIBRARY_PATH` around `flet.run` via
+  `subprocess_env.sanitized_library_path()`.
+- **Silent exit (`status=0`) when the UI client dies before starting the agent** — if Flet
+  returned without ever invoking its `main(page)` callback, `Application.execute()` (and the
+  standalone GUI modes) exited `0` with no error in `vigia-eew.log`, preventing `systemd` from
+  restarting the service. They now log `ui_exited_before_agent_started` /
+  `ui_exited_before_window_opened` at `ERROR` and exit with code `1`.
+- **Linux autostart started before the graphical session was ready** — the generated
+  `systemd --user` unit now declares `PartOf=graphical-session.target` and
+  `WantedBy=graphical-session.target` instead of `default.target`, avoiding early boot crashes
+  when `WAYLAND_DISPLAY`/`DISPLAY` are not yet exported, and clears stale symlinks on reinstall.
+
+### Changed
+- **Cross-distro Linux smoke in release CI** — `build.yml` now installs and smoke-tests the
+  `ubuntu-22.04`-built `.deb` on `ubuntu-latest` (`linux-smoke-modern`) before publishing, so
+  host-library collisions are caught before release.
+
+### Security
+- Lifted locked `filelock` (`4.2.11 → 4.7.0`) and `setuptools` (`83.0.0 → 84.2.1`) past their
+  new advisories, and documented the temporary `pip-audit` ignore for `CVE-2026-137940`
+  (unfixed `ImageMath` SIGFPE in Pillow `13.0.0`, unused by `vigia-eew`).
+
 ## [1.1.0] - 2026-11-17
 
 The history could be written from the first day and could not be opened: the only way in was a

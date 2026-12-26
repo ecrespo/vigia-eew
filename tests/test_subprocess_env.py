@@ -10,9 +10,14 @@ spawned system binaries use the OS libraries.
 
 from __future__ import annotations
 
+import os
 import sys
+import types
 
-from vigia_eew.subprocess_env import system_env
+import pytest
+
+from vigia_eew.subprocess_env import sanitized_library_path, system_env
+from vigia_eew.wiring import run_flet as _REAL_RUN_FLET
 
 
 def test_not_frozen_returns_none(monkeypatch):
@@ -90,3 +95,75 @@ def test_systemd_runner_passes_sanitized_env(monkeypatch):
     assert rc == 0
     assert captured["cmd"] == ["systemctl", "--user", "daemon-reload"]
     assert captured["env"] == {"CLEAN": "1"}
+
+
+# --- sanitized_library_path() context manager (for Flet desktop client) ---
+
+
+def test_sanitized_library_path_is_noop_when_not_frozen(monkeypatch):
+    monkeypatch.delattr(sys, "frozen", raising=False)
+    monkeypatch.setenv("LD_LIBRARY_PATH", "/custom/lib")
+    with sanitized_library_path():
+        assert os.environ["LD_LIBRARY_PATH"] == "/custom/lib"
+    assert os.environ["LD_LIBRARY_PATH"] == "/custom/lib"
+
+
+def test_sanitized_library_path_removes_and_restores_without_orig(monkeypatch):
+    monkeypatch.setattr(sys, "frozen", True, raising=False)
+    monkeypatch.setenv("LD_LIBRARY_PATH", "/tmp/_MEIabc123")
+    monkeypatch.delenv("LD_LIBRARY_PATH_ORIG", raising=False)
+
+    with sanitized_library_path():
+        assert "LD_LIBRARY_PATH" not in os.environ
+
+    assert os.environ["LD_LIBRARY_PATH"] == "/tmp/_MEIabc123"
+
+
+def test_sanitized_library_path_restores_orig_and_reverts_after(monkeypatch):
+    monkeypatch.setattr(sys, "frozen", True, raising=False)
+    monkeypatch.setenv("LD_LIBRARY_PATH", "/tmp/_MEIabc123:/opt/custom")
+    monkeypatch.setenv("LD_LIBRARY_PATH_ORIG", "/opt/custom")
+
+    with sanitized_library_path():
+        assert os.environ["LD_LIBRARY_PATH"] == "/opt/custom"
+        assert "LD_LIBRARY_PATH_ORIG" not in os.environ
+
+    assert os.environ["LD_LIBRARY_PATH"] == "/tmp/_MEIabc123:/opt/custom"
+    assert os.environ["LD_LIBRARY_PATH_ORIG"] == "/opt/custom"
+
+
+def test_sanitized_library_path_restores_on_exception(monkeypatch):
+    monkeypatch.setattr(sys, "frozen", True, raising=False)
+    monkeypatch.setenv("LD_LIBRARY_PATH", "/tmp/_MEIabc123")
+    monkeypatch.delenv("LD_LIBRARY_PATH_ORIG", raising=False)
+
+    with pytest.raises(RuntimeError, match="boom"):
+        with sanitized_library_path():
+            assert "LD_LIBRARY_PATH" not in os.environ
+            raise RuntimeError("boom")
+
+    assert os.environ["LD_LIBRARY_PATH"] == "/tmp/_MEIabc123"
+
+
+def test_run_flet_sanitizes_library_path_while_running(monkeypatch):
+    """Flet spawns an external Flutter client using `{**os.environ}`."""
+    monkeypatch.setattr(sys, "frozen", True, raising=False)
+    monkeypatch.setenv("LD_LIBRARY_PATH", "/tmp/_MEIabc123")
+    monkeypatch.delenv("LD_LIBRARY_PATH_ORIG", raising=False)
+
+    seen: dict[str, object] = {}
+
+    fake_flet = types.ModuleType("flet")
+    fake_flet.AppView = types.SimpleNamespace(FLET_APP_HIDDEN="hidden")  # type: ignore[attr-defined]
+
+    def fake_run(main, *, view):
+        seen["ld"] = os.environ.get("LD_LIBRARY_PATH")
+        seen["view"] = view
+
+    fake_flet.run = fake_run  # type: ignore[attr-defined]
+    monkeypatch.setitem(sys.modules, "flet", fake_flet)
+
+    _REAL_RUN_FLET(lambda _page: None)
+
+    assert seen == {"ld": None, "view": "hidden"}
+    assert os.environ["LD_LIBRARY_PATH"] == "/tmp/_MEIabc123"
