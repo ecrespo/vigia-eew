@@ -28,7 +28,7 @@ jobs:
     name: Lint (ruff)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: ./.github/actions/setup-python-env
       - run: uv run ruff check .
       # Formatting is a gate rule, not a preference (REQ-OBS-006, Art. 8).
@@ -38,7 +38,7 @@ jobs:
     name: Type check (mypy)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: ./.github/actions/setup-python-env
       - run: uv run mypy src
 
@@ -46,7 +46,7 @@ jobs:
     name: Import boundaries (import-linter)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: ./.github/actions/setup-python-env
       # Declared in pyproject.toml [tool.importlinter] (REQ-OBS-005, ADR-003).
       # The graph is acyclic today; this is what stops the first cycle.
@@ -61,7 +61,7 @@ jobs:
     name: Duplication and complexity
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: ./.github/actions/setup-python-env
       - name: Cognitive complexity
         run: >-
@@ -78,7 +78,7 @@ jobs:
     name: Intent layer (lat check)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       # Pinned: the version that the repo's intent layer was written against.
       - run: npx --yes lat.md@0.12.2 check
 
@@ -90,7 +90,7 @@ jobs:
       matrix:
         python-version: ["3.13", "3.14"]
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: ./.github/actions/setup-python-env
         with:
           python-version: ${{ matrix.python-version }}
@@ -114,7 +114,7 @@ jobs:
       # one. Each criticality group is asked for its own figure instead, and
       # the failure names the module that is short (REQ-OBS-003, CA-102.1).
       - run: uv run python scripts/check_coverage.py coverage.json
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: coverage-py${{ matrix.python-version }}

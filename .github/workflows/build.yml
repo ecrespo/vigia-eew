@@ -25,7 +25,7 @@ jobs:
     name: Validar recursos de empaquetado
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       # Sin instalar nada: el validador es solo stdlib, a propósito.
       - run: python3 scripts/check_packaging_assets.py
 
@@ -34,10 +34,10 @@ jobs:
     runs-on: ubuntu-latest
     needs: assets
     steps:
-      - uses: actions/checkout@v4
-      - uses: astral-sh/setup-uv@v3
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10
       - run: uv build
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: pypi-dist
           path: dist/*
@@ -49,8 +49,8 @@ jobs:
     # A hung step otherwise holds the release for GitHub's six-hour default.
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.13"
       - run: pip install -e ".[packaging]"
@@ -65,7 +65,7 @@ jobs:
       - name: Smoke del binario producido
         shell: bash
         run: ./scripts/smoke_binary.sh dist/vigia-eew.exe
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: windows-exe
           path: |
@@ -79,8 +79,8 @@ jobs:
     # A hung step otherwise holds the release for GitHub's six-hour default.
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.13"
       - run: pip install -e ".[packaging]"
@@ -91,7 +91,7 @@ jobs:
       # cannot start, or starts and never gets an alert on screen (CA-107.4).
       - name: Smoke del binario producido
         run: ./scripts/smoke_binary.sh dist/vigia-eew
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: macos-dmg
           path: dist/*.dmg
@@ -116,8 +116,8 @@ jobs:
     # A hung step otherwise holds the release for GitHub's six-hour default.
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.13"
       - run: pip install -e ".[packaging]"
@@ -160,7 +160,7 @@ jobs:
           libgtk-3-0 libegl1 libgles2 libgl1-mesa-dri
       - name: Smoke del binario producido
         run: xvfb-run -a ./scripts/smoke_binary.sh --acknowledge dist/vigia-eew
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: linux-packages
           path: |
@@ -179,8 +179,8 @@ jobs:
     needs: linux
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
         with:
           name: linux-packages
           path: dist
@@ -206,9 +206,9 @@ jobs:
     env:
       PYPI_TOKEN: ${{ secrets.PYPI_API_TOKEN }}
     steps:
-      - uses: astral-sh/setup-uv@v3
+      - uses: astral-sh/setup-uv@v10
       - name: Download the built wheel + sdist
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           name: pypi-dist
           path: dist
@@ -223,10 +223,10 @@ jobs:
     if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           path: artifacts
-      - uses: softprops/action-gh-release@v2
+      - uses: softprops/action-gh-release@v3
         with:
           files: artifacts/**/*
           generate_release_notes: true
