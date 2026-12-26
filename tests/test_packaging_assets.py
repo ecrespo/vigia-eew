@@ -155,14 +155,17 @@ def test_no_binary_is_published_without_being_run() -> None:
 def test_the_acknowledgement_half_runs_where_it_can() -> None:
     """The full check needs a keystroke driven into the alert.
 
-    Only the Linux job can do that unattended: on hosted macOS and Windows
+    Only Linux runners can do that unattended: on hosted macOS and Windows
     runners, injecting a key into another application needs permissions CI
     does not have. The other two still catch a binary that cannot start,
     which is the failure that actually shipped.
     """
-    workflow = (REPO_ROOT / ".github" / "workflows" / "build.yml").read_text()
-    assert workflow.count("--acknowledge") == 1
-    assert "xvfb-run -a ./scripts/smoke_binary.sh --acknowledge" in workflow
+    assert "--acknowledge" in _job("linux")
+    assert "--acknowledge" in _job("linux-smoke-modern")
+    assert "--acknowledge" not in _job("windows")
+    assert "--acknowledge" not in _job("macos")
+    assert "xvfb-run -a ./scripts/smoke_binary.sh --acknowledge" in _job("linux")
+    assert "xvfb-run -a ./scripts/smoke_binary.sh --acknowledge" in _job("linux-smoke-modern")
 
 
 def _job(name: str) -> str:

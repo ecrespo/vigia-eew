@@ -70,6 +70,16 @@ def test_run_by_default_invokes_execute():
     assert _FakeApp.created[-1].executed is True
 
 
+def test_execute_nonzero_exit_code_propagates():
+    class _FailingApp(_FakeApp):
+        def execute(self):
+            self.executed = True
+            return 1
+
+    rc = main([], create_app=lambda cfg, **kw: _FailingApp(cfg, **kw))
+    assert rc == 1
+
+
 def test_tui_invokes_run_tui():
     rc = main(["--tui"], create_app=_create)
     assert rc == 0

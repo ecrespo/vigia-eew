@@ -55,6 +55,15 @@ SIGTERM is routed through the same door as closing the window:
 returns and the ordinary shutdown runs. Flet's loop installs no handler of its own, so without it
 `systemctl --user stop`, a logout or `kill` was ignored until something escalated to SIGKILL.
 
+In a frozen PyInstaller onefile binary, [[src/vigia_eew/wiring.py#run_flet]] wraps `ft.run` with
+[[src/vigia_eew/subprocess_env.py#sanitized_library_path]] so the external Flutter client does not
+inherit `_MEIPASS` in `LD_LIBRARY_PATH` / `DYLD_LIBRARY_PATH` and break host Mesa/EGL loading. If
+the UI client still exits before its `main(page)` callback runs, [[src/vigia_eew/app.py#Application#execute]]
+logs an error and returns exit code `1` so `systemd` (`Restart=on-failure`) does not treat a dead
+startup as a clean exit. On Linux, [[src/vigia_eew/autostart/linux_systemd.py#systemd_unit]] binds
+the user unit to `graphical-session.target` (`PartOf=` and `WantedBy=`) so the agent starts only
+once the display environment is exported.
+
 ## The TUI is a separate run mode, not a second layer
 
 `--tui` ([[src/vigia_eew/tui.py#VigiaTuiApp]]) exists so the agent can run on a headless server

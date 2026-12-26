@@ -50,6 +50,7 @@ from vigia_eew.pipeline.normalize import Normalizer
 from vigia_eew.pipeline.processor import Processor
 from vigia_eew.simulation import simulated_event
 from vigia_eew.state import StateStore
+from vigia_eew.subprocess_env import sanitized_library_path
 from vigia_eew.supervisor import Supervisor
 
 #: Runs a Flet app to completion: `main` receives the page. Injected so the
@@ -67,10 +68,15 @@ def run_flet(main: Callable[[Any], Any]) -> None:
     Hidden on purpose: the agent lives in the tray and only shows the window
     for an alert or a screen the user opened, and the standalone modes size
     the window before showing it instead of flashing a default one.
+
+    Sanitizes ``LD_LIBRARY_PATH`` / ``DYLD_LIBRARY_PATH`` before entering Flet
+    so the external Flutter client loads the host's Mesa/EGL/GTK libraries
+    instead of older copies bundled in a PyInstaller onefile archive.
     """
     import flet as ft
 
-    ft.run(main, view=ft.AppView.FLET_APP_HIDDEN)
+    with sanitized_library_path():
+        ft.run(main, view=ft.AppView.FLET_APP_HIDDEN)
 
 
 class Wiring:

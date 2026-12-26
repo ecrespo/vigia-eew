@@ -28,7 +28,9 @@ def _installer(tmp_path, runner):
 def test_unit_contains_execstart_and_wantedby():
     text = systemd_unit("/usr/bin/python -m vigia_eew.cli", description="Vigía")
     assert "ExecStart=/usr/bin/python -m vigia_eew.cli" in text
-    assert "WantedBy=default.target" in text
+    assert "PartOf=graphical-session.target" in text
+    assert "After=graphical-session.target" in text
+    assert "WantedBy=graphical-session.target" in text
     assert "Restart=on-failure" in text
     assert "Description=Vigía" in text
 
@@ -65,6 +67,20 @@ def test_uninstall_removes_unit_and_disables(tmp_path):
     inst.uninstall()
     assert (tmp_path / "vigia-eew.service").exists() is False
     assert any("disable" in c and "--now" in c for c in runner.cmds)
+
+
+def test_reinstall_disables_previous_unit_before_enabling(tmp_path):
+    """Upgrading from an older unit clears stale symlinks (e.g. default.target.wants)."""
+    runner = _Runner()
+    inst = _installer(tmp_path, runner)
+    inst.install()
+    runner.cmds.clear()
+
+    inst.install()
+
+    assert runner.cmds[0] == ["systemctl", "--user", "disable", "vigia-eew.service"]
+    assert ["systemctl", "--user", "daemon-reload"] in runner.cmds
+    assert any("enable" in c and "--now" in c for c in runner.cmds)
 
 
 def test_uninstall_without_install_does_not_fail(tmp_path):

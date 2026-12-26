@@ -1,18 +1,9 @@
 """Agent orchestration (RF-26, RF-21; concurrency ADR-006).
 
-`Application` runs the agent. It does not build it -- that is `wiring.py`
-(ADR-023), and the split is what stopped this module from being the one seam
-every feature had to pass through (architecture evaluation P1-1).
-
-What is left here is the part that is genuinely about running:
-
-  - the ADR-006 concurrency model: **Flet's UI loop on the main thread** (ADR-030),
-    the **asyncio loop on a worker thread**, events crossing via `AsyncioUiBridge`;
-  - `execute()`, the full agent; `run_tui()`, the headless dashboard (RF-36);
-    `simulate()`, one event, no network (RF-21); `open_settings()`, the panel alone;
-  - the callbacks that need a *running* application -- pause, exit, after-acknowledge;
-  - shutdown, which has to work whichever order the threads got started in
-    (ADR-002).
+`Application` runs the agent (composition lives in `wiring.py`, ADR-023):
+Flet on the main thread and asyncio on a worker thread (`AsyncioUiBridge`,
+ADR-006/ADR-030), the run modes (`execute`, `run_tui`, `simulate`,
+`open_settings`, `open_history`), live callbacks, and shutdown (ADR-002).
 """
 
 from __future__ import annotations
@@ -33,10 +24,8 @@ from vigia_eew.simulation import simulated_event
 from vigia_eew.state import StateStore
 from vigia_eew.wiring import UiRunner, Wiring, run_flet
 
-#: How long shutdown waits for the worker to publish its runtime. The worker
-#: normally gets there in milliseconds; this is the budget for the case where
-#: the quit lands inside the publication window, not for a worker that hung.
-#: The `join` that follows has its own, longer one.
+#: Budget for shutdown to wait for the worker to publish its runtime before
+#: falling back to the thread join.
 _RUNTIME_READY_S = 2.0
 
 
@@ -79,12 +68,7 @@ class Application:
     # --- Callbacks that need a running application ---
 
     def _on_ui_thread(self, action: Callable[[], Any]) -> None:
-        """Runs `action` on the UI thread, or not at all if there is no window.
-
-        Every tray callback goes through here. The tray runs on its own thread
-        and Flet's controls belong to the UI loop (ADR-006), so touching a
-        control from the callback directly works right up until it does not.
-        """
+        """Runs `action` on the UI thread (tray callbacks run on their own, ADR-006)."""
         if self._shell is not None:
             self._shell.after(0, action)
 
@@ -153,11 +137,7 @@ class Application:
         )
 
     def _wire_tui(self, tui_app: Any) -> AlertController:
-        """Wires controller, pipeline and supervisor for the TUI (RF-36).
-
-        No asyncio<->UI bridge here: Textual runs on the same loop as the
-        supervisor, so the processor calls `ctrl.enqueue` directly.
-        """
+        """Wires controller, pipeline and supervisor for the TUI (RF-36)."""
         ctrl = self.wiring.build_tui_controller(tui_app, on_acknowledge=self._after_acknowledge)
         self._ctrl = ctrl
         raw_queue: asyncio.Queue[Any] = asyncio.Queue()
@@ -169,7 +149,7 @@ class Application:
 
     # --- Run modes ---
 
-    def simulate(self) -> None:
+    def simulate(self) -> int:
         """Injects the simulated event and shows the alert until acknowledged (RF-21)."""
         self._prepare()
         self._exit_on_drain = True
@@ -179,33 +159,39 @@ class Application:
             ctrl.enqueue(simulated_event(self.cfg.reference, self.cfg.severity))
             self._log.info("simulation_started")
 
-        self._in_window(standalone=True, then=show)
+        return self._open_standalone("simulate", show)
 
-    def open_settings(self) -> None:
+    def open_settings(self) -> int:
         """Opens the configuration panel alone, with no agent behind it (REQ-GUI-009)."""
         # @lat: [[configuration#A door into the panel that is not the tray]]
-        self._in_window(standalone=True, then=lambda shell: self.wiring.navigate(shell, "panel"))
+        return self._open_standalone("settings", lambda shell: self.wiring.navigate(shell, "panel"))
 
-    def open_history(self) -> None:
+    def open_history(self) -> int:
         """Opens the history alone, with no agent behind it (REQ-GUI-011)."""
         # @lat: [[notification#A door into every screen that is not the tray]]
-        self._in_window(standalone=True, then=self.wiring.open_history)
+        return self._open_standalone("history", self.wiring.open_history)
 
-    def _in_window(self, *, standalone: bool, then: Callable[[Any], Any]) -> None:
-        """Runs Flet until its window is gone; `then(shell)` fills it, on the UI loop."""
+    def _open_standalone(self, mode: str, then: Callable[[Any], Any]) -> int:
+        if self._in_window(standalone=True, then=then):
+            return 0
+        self._log.error("ui_exited_before_window_opened mode=%s", mode)
+        return 1
+
+    def _in_window(self, *, standalone: bool, then: Callable[[Any], Any]) -> bool:
+        """Runs Flet until its window is gone; returns True if the UI ever opened."""
+        opened = False
 
         async def main(page: Any) -> None:  # on Flet's loop: the shell must be built here
+            nonlocal opened
+            opened = True
             self._shell = self.wiring.build_shell(page, standalone=standalone)
             then(self._shell)
 
         self._run_ui(main)
+        return opened
 
     def run_tui(self, *, simulate: bool = False) -> None:
-        """Starts the agent with the headless TUI dashboard (RF-36, ADR-013).
-
-        With `simulate=True` (`--simulate --tui`) it injects the simulated
-        event into the running TUI without starting real ingestion.
-        """
+        """Starts the headless TUI dashboard (RF-36, ADR-013), or `--simulate --tui`."""
         from vigia_eew.tui import VigiaTuiApp
 
         self._prepare(resolve_location=not simulate)
@@ -229,15 +215,22 @@ class Application:
         if self._ctrl is not None:
             self._ctrl.enqueue(simulated_event(self.cfg.reference, self.cfg.severity))
 
-    def execute(self) -> None:
+    def execute(self) -> int:
         """Starts the full agent: ingestion + pipeline + notification (CU-1, CU-2)."""
         self._prepare(resolve_location=True)
+        opened = False
+        interrupted = False
         try:
-            self._in_window(standalone=False, then=self._start_agent)
+            opened = self._in_window(standalone=False, then=self._start_agent)
         except KeyboardInterrupt:
+            interrupted = True
             self._log.info("keyboard_interrupt")
         finally:
             self._stop(self._worker)
+        if not interrupted and not opened:
+            self._log.error("ui_exited_before_agent_started")
+            return 1
+        return 0
 
     def _start_agent(self, shell: Any) -> None:
         """Controller, tray, bridge and worker thread, once the window exists."""

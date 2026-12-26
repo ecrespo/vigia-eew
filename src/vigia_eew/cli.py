@@ -152,18 +152,18 @@ def _run_agent(args: argparse.Namespace, create_app: Callable[..., Any] | None) 
         # @lat: [[notification#A door into every screen that is not the tray]]
         # First of all: with `--settings` too, the history opens and its
         # navigation leads to the panel.
-        app.open_history()
+        rc = app.open_history()
     elif args.settings:
         # Before the other modes on purpose: `--settings` is the door the
         # desktop entry knocks on, and it opens the panel and nothing else.
-        app.open_settings()
+        rc = app.open_settings()
     elif args.tui:
-        app.run_tui(simulate=args.simulate)
+        rc = app.run_tui(simulate=args.simulate)
     elif args.simulate:
-        app.simulate()
+        rc = app.simulate()
     else:
-        app.execute()
-    return 0
+        rc = app.execute()
+    return rc if isinstance(rc, int) else 0
 
 
 def main(
