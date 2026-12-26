@@ -35,7 +35,7 @@ jobs:
     needs: assets
     steps:
       - uses: actions/checkout@v7
-      - uses: astral-sh/setup-uv@v10
+      - uses: astral-sh/setup-uv@v10.4.2
       - run: uv build
       - uses: actions/upload-artifact@v7
         with:
@@ -206,7 +206,7 @@ jobs:
     env:
       PYPI_TOKEN: ${{ secrets.PYPI_API_TOKEN }}
     steps:
-      - uses: astral-sh/setup-uv@v10
+      - uses: astral-sh/setup-uv@v10.4.2
       - name: Download the built wheel + sdist
         uses: actions/download-artifact@v8
         with:
