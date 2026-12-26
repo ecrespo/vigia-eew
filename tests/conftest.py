@@ -12,6 +12,8 @@ fixture already existed to prevent, one directory over.
 
 from __future__ import annotations
 
+from pathlib import Path
+
 import pytest
 
 
@@ -42,6 +44,18 @@ def _isolate_user_config(monkeypatch, tmp_path):
         "default_state_path",
         lambda: tmp_path / "vigia-eew" / "state.json",
     )
+
+    # Likewise for the rotating log file: running the suite must never write
+    # into the developer's `~/.local/state/vigia-eew/log/vigia-eew.log`.
+    from vigia_eew import logging_conf as logging_module
+
+    log_dir = tmp_path / "vigia-eew" / "log"
+
+    def _isolated_log_path(file_name: str) -> Path:
+        log_dir.mkdir(parents=True, exist_ok=True)
+        return log_dir / file_name
+
+    monkeypatch.setattr(logging_module, "default_log_path", _isolated_log_path)
 
 
 @pytest.fixture(autouse=True)

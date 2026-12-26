@@ -28,6 +28,7 @@ def systemd_unit(exec_cmd: str, *, description: str = _DESCRIPTION) -> str:
     return (
         "[Unit]\n"
         f"Description={description}\n"
+        "PartOf=graphical-session.target\n"
         "After=graphical-session.target\n"
         "\n"
         "[Service]\n"
@@ -37,7 +38,7 @@ def systemd_unit(exec_cmd: str, *, description: str = _DESCRIPTION) -> str:
         "RestartSec=5\n"
         "\n"
         "[Install]\n"
-        "WantedBy=default.target\n"
+        "WantedBy=graphical-session.target\n"
     )
 
 
@@ -82,6 +83,10 @@ class SystemdInstaller:
     def install(self) -> None:
         """Write the unit and enable it to start on login (RF-22)."""
         self._dir.mkdir(parents=True, exist_ok=True)
+        if self.path.exists():
+            # Clear symlinks from an earlier target (e.g. default.target.wants)
+            # before rewriting [Install] to graphical-session.target.
+            self._runner(["systemctl", "--user", "disable", UNIT_NAME])
         self.path.write_text(
             systemd_unit(self._exec, description=self._description), encoding="utf-8"
         )
