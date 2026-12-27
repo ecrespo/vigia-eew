@@ -107,6 +107,15 @@ Configuración* is an entry of its own, so the panel is one search away. The App
 same entry; the Windows installer puts *Vigía-eew* and *Vigía-eew — Configuración* in the Start
 Menu; on macOS the `.app` lands in *Applications* like any other.
 
+> **macOS Gatekeeper (unsigned build):** The `.dmg` is currently ad-hoc signed (not notarized with
+> an Apple Developer ID), so macOS shows *"Apple could not verify that 'Vigía-eew' is free of
+> malware"* on first launch. To allow it:
+> 1. Try opening **Vigía-eew** once, then go to **System Settings → Privacy & Security → Open Anyway**, or
+> 2. Remove the quarantine attribute from a terminal:
+>    ```bash
+>    xattr -dr com.apple.quarantine "/Applications/Vigía-eew.app"
+>    ```
+
 ### Option B — From source (Python 3.11+)
 
 Requires **Python 3.11 or newer**. With [uv](https://docs.astral.sh/uv/) (recommended):
@@ -169,6 +178,11 @@ depends on the tray menu.
 > falls back to a legacy X11 tray icon: a shell extension still draws the icon, and clicking it
 > does nothing. The log says so (`tray_menu_unreachable`). Use `vigia-eew --settings` or the
 > launcher's *Settings* action — neither needs the tray.
+>
+> **On macOS the menu bar tray icon is disabled (`tray_disabled_on_macos`).** Flet owns the Cocoa
+> main thread, so running pystray on a background thread is blocked by modern macOS. Alerts,
+> configuration, history, and About work normally — open them with `vigia-eew --settings` or
+> `vigia-eew --history` (and switch between views using the navigation bar).
 
 The panel and the About window are in English, like the configuration schema their labels come
 from; the alert, the toast and the tray menu follow `[notification] language`. **"About…"** —

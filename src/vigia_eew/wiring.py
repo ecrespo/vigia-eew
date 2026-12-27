@@ -441,6 +441,13 @@ class Wiring:
         """Builds the tray icon if enabled (RF-34); best-effort, never fatal."""
         if not self.cfg.notification.tray_icon:
             return None
+        if not tray.tray_supported():
+            self._log.warning(
+                "tray_disabled_on_macos detail=%s",
+                "pystray requires the AppKit main thread owned by Flet; "
+                "use `vigia-eew --settings` or `--history`",
+            )
+            return None
         try:
             icon = tray.build_icon(
                 state=self.agent_state,
