@@ -40,7 +40,9 @@
   "postCreateCommand": "uv sync --frozen --extra dev --extra security && uv run pre-commit install",
 
   // Every start, not just creation: the display does not survive a restart.
-  "postStartCommand": "nohup Xvfb :99 -screen 0 1280x1024x24 > /tmp/xvfb.log 2>&1 &",
+  // `-noreset` stops Xvfb from resetting when cyclic GC closes the last
+  // `pystray._xorg.Icon` connection mid-suite.
+  "postStartCommand": "nohup Xvfb :99 -screen 0 1280x1024x24 -noreset > /tmp/xvfb.log 2>&1 &",
 
   "customizations": {
     "vscode": {
