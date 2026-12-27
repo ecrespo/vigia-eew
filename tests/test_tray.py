@@ -5,6 +5,7 @@ from __future__ import annotations
 import os
 import subprocess
 import sys
+from pathlib import Path
 
 import pytest
 
@@ -326,3 +327,19 @@ def test_without_an_about_callback_the_entry_is_absent() -> None:
     _icon, texts = _menu_texts()
 
     assert not any("about" in t.lower() for t in texts)
+
+
+def test_virtual_display_runs_with_noreset_in_ci_and_devcontainer() -> None:
+    """Xvfb resets when its last client disconnects unless `-noreset` is passed.
+
+    `pystray._xorg.Icon` opens an X11 display per instance and holds a reference
+    cycle, so cyclic GC closes accumulated displays mid-suite; a subsequent
+    `build_icon()` can then race the Xvfb reset and fail with
+    `Xlib.error.ConnectionClosedError: Broken pipe`.
+    """
+    repo_root = Path(__file__).resolve().parent.parent
+    ci = (repo_root / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8")
+    devcontainer = (repo_root / ".devcontainer" / "devcontainer.json").read_text(encoding="utf-8")
+
+    assert "-noreset" in ci
+    assert "-noreset" in devcontainer
