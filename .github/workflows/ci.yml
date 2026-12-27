@@ -98,11 +98,14 @@ jobs:
       # one -- and since it is there, the opt-in real-toolkit tests run here too
       # (REQ-DEV-003): the tray and the Textual driver. A check only the
       # developer runs is a check that eventually stops being run.
+      # `-noreset` prevents Xvfb from resetting when cyclic GC closes the last
+      # leaked `pystray._xorg.Icon` X11 connection mid-suite (which otherwise
+      # races the next `Xlib.display.Display()` call with Broken pipe).
       - run: sudo apt-get update && sudo apt-get install -y xvfb
       - env:
           VIGIA_GUI_TESTS: "1"
         run: >-
-          xvfb-run -a
+          xvfb-run -a -s "-screen 0 1280x1024x24 -noreset"
           uv run pytest
           --cov=vigia_eew
           --cov-branch

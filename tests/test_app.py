@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import sys
 
 from vigia_eew.app import Application
 from vigia_eew.config import (
@@ -173,10 +174,22 @@ def test_build_tray_disabled_returns_none():
     assert app._build_tray() is None
 
 
-def test_build_tray_enabled_returns_icon():
+def test_build_tray_enabled_returns_icon(monkeypatch):
+    import vigia_eew.wiring as wiring_mod
+
+    monkeypatch.setattr(wiring_mod.tray, "tray_supported", lambda **kw: True)
     app = _app()
     icon = app._build_tray()
     assert isinstance(icon, TrayIcon)
+
+
+def test_build_tray_on_macos_returns_none_and_logs_warning(monkeypatch, caplog):
+    monkeypatch.setattr(sys, "platform", "darwin")
+    app = _app()
+    with caplog.at_level("WARNING"):
+        icon = app._build_tray()
+    assert icon is None
+    assert any("tray_disabled_on_macos" in record.message for record in caplog.records)
 
 
 def test_toggle_pause_schedules_on_ui_thread():
@@ -404,7 +417,10 @@ def test_open_panel_does_nothing_without_a_window(tmp_path):
     app._open_panel()  # must not raise
 
 
-def test_the_tray_is_built_with_both_ways_into_the_configuration(tmp_path):
+def test_the_tray_is_built_with_both_ways_into_the_configuration(tmp_path, monkeypatch):
+    import vigia_eew.wiring as wiring_mod
+
+    monkeypatch.setattr(wiring_mod.tray, "tray_supported", lambda **kw: True)
     app = Application(Settings(), config_path=tmp_path / "config.toml")
     app._shell = _FakeShell()
 

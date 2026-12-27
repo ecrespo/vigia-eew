@@ -5,6 +5,7 @@ from __future__ import annotations
 import os
 import subprocess
 import sys
+from pathlib import Path
 
 import pytest
 
@@ -16,6 +17,7 @@ from vigia_eew.tray import (
     default_icon_path,
     menu_reachable,
     open_config,
+    tray_supported,
 )
 
 # --- OS command to open a file (pure) ---
@@ -111,9 +113,11 @@ def test_build_icon_assembles_menu_with_actions():
 class _FakeIcon:
     def __init__(self, *, run_fails=None):
         self._run_fails = run_fails
+        self.run_called = False
         self.stopped = False
 
     def run(self):
+        self.run_called = True
         if self._run_fails is not None:
             raise self._run_fails
 
@@ -121,19 +125,42 @@ class _FakeIcon:
         self.stopped = True
 
 
-def test_start_does_not_propagate_backend_failure():
+def test_start_does_not_propagate_backend_failure(monkeypatch):
+    monkeypatch.setattr(sys, "platform", "linux")
     icon = TrayIcon(_FakeIcon(run_fails=RuntimeError("no display")))
     icon.start()  # must not raise
     icon._thread.join(timeout=2.0)
     assert icon._thread.is_alive() is False
 
 
-def test_stop_calls_stop_and_waits_for_the_thread():
+def test_stop_calls_stop_and_waits_for_the_thread(monkeypatch):
+    monkeypatch.setattr(sys, "platform", "linux")
     fake = _FakeIcon()
     icon = TrayIcon(fake)
     icon.start()
     icon.stop()
     assert fake.stopped is True
+
+
+def test_tray_supported_is_false_on_macos_and_true_elsewhere():
+    assert tray_supported(platform="darwin") is False
+    assert tray_supported(platform="linux") is True
+    assert tray_supported(platform="win32") is True
+
+
+def test_start_is_noop_on_macos_and_logs_warning(monkeypatch, caplog):
+    monkeypatch.setattr(sys, "platform", "darwin")
+    fake = _FakeIcon()
+    icon = TrayIcon(fake)
+
+    with caplog.at_level("WARNING"):
+        icon.start()
+        icon.stop()
+
+    assert icon._thread is None
+    assert fake.run_called is False
+    assert fake.stopped is False
+    assert any("tray_disabled_on_macos" in record.message for record in caplog.records)
 
 
 # --- Headless import safety (RF-36): the agent must import with no X display ---
@@ -300,3 +327,19 @@ def test_without_an_about_callback_the_entry_is_absent() -> None:
     _icon, texts = _menu_texts()
 
     assert not any("about" in t.lower() for t in texts)
+
+
+def test_virtual_display_runs_with_noreset_in_ci_and_devcontainer() -> None:
+    """Xvfb resets when its last client disconnects unless `-noreset` is passed.
+
+    `pystray._xorg.Icon` opens an X11 display per instance and holds a reference
+    cycle, so cyclic GC closes accumulated displays mid-suite; a subsequent
+    `build_icon()` can then race the Xvfb reset and fail with
+    `Xlib.error.ConnectionClosedError: Broken pipe`.
+    """
+    repo_root = Path(__file__).resolve().parent.parent
+    ci = (repo_root / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8")
+    devcontainer = (repo_root / ".devcontainer" / "devcontainer.json").read_text(encoding="utf-8")
+
+    assert "-noreset" in ci
+    assert "-noreset" in devcontainer

@@ -70,6 +70,18 @@ def menu_reachable(*, backend: str, env: Mapping[str, str], platform: str) -> bo
     return not (env.get("WAYLAND_DISPLAY") or env.get("XDG_SESSION_TYPE") == "wayland")
 
 
+def tray_supported(*, platform: str | None = None) -> bool:
+    """Whether the pystray worker thread can run safely alongside Flet on `platform`.
+
+    On macOS (`darwin`), Flet drives the AppKit/NSApplication loop while
+    pystray's `_darwin` backend invokes `NSStatusItem` / `NSApplication` from a
+    worker thread, triggering `EXC_BREAKPOINT` (`SIGTRAP`) in
+    `BSServiceMainRunLoopQueue assertBarrierOnQueue` on modern macOS.
+    """
+    target = sys.platform if platform is None else platform
+    return target != "darwin"
+
+
 def open_config(path: Path, *, logger: logging.Logger | None = None) -> None:
     """Opens `config.toml` with the OS's associated app; creates it if missing (RF-34)."""
     log = logger or logging.getLogger("vigia_eew.tray")
@@ -181,7 +193,14 @@ class TrayIcon:
         self._log = logger or logging.getLogger("vigia_eew.tray")
 
     def start(self) -> None:
-        """Starts the icon on a separate thread."""
+        """Starts the icon on a separate thread (skipped where unsafe, e.g. macOS)."""
+        if not tray_supported():
+            self._log.warning(
+                "tray_disabled_on_macos detail=%s",
+                "pystray requires the AppKit main thread owned by Flet; "
+                "use `vigia-eew --settings` or `--history`",
+            )
+            return
         self._thread = threading.Thread(target=self._run, daemon=True)
         self._thread.start()
 
@@ -196,9 +215,10 @@ class TrayIcon:
 
     def stop(self) -> None:
         """Stops the icon and waits for its thread to finish."""
+        if self._thread is None:
+            return
         try:
             self._icon.stop()
         except Exception as exc:  # noqa: BLE001 - must not prevent agent shutdown
             self._log.warning("tray_stop_error type=%s detail=%s", type(exc).__name__, exc)
-        if self._thread is not None:
-            self._thread.join(timeout=2.0)
+        self._thread.join(timeout=2.0)
